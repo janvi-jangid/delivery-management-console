@@ -1,22 +1,24 @@
 
 import { useState } from "react";
+import axios from "axios";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, CalendarDays } from "lucide-react";
 
-export default function Login() {
+export default function Login({ onLogin }) {
   const [role, setRole] = useState("Admin");
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-
-    if (!email.trim() || !password.trim()) {
-      alert("Please enter your email address and password.");
-      return;
-    }
-
-    alert("Login interface is ready. Backend authentication will be connected later.");
+    setError(""); setBusy(true);
+    try {
+      const { data } = await axios.post(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/login`, { email, password, role: role.toUpperCase() });
+      onLogin(data.data);
+    } catch (e) { setError(e.response?.data?.message || "Unable to sign in. Check the API connection and your credentials."); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -63,6 +65,7 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <div>
               <label className="block text-sm font-medium text-[#34443B] mb-2">
                 Email Address
@@ -73,6 +76,7 @@ export default function Login() {
 
                 <input
                   type="email"
+                  required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="Enter your email"
@@ -91,6 +95,7 @@ export default function Login() {
 
                 <input
                   type={showPassword ? "text" : "password"}
+                  required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Enter your password"
@@ -121,7 +126,7 @@ export default function Login() {
               type="submit"
               className="w-full flex items-center justify-center gap-2 bg-[#E99A24] hover:bg-[#D88A13] text-white font-semibold rounded-xl py-3.5 transition shadow-md shadow-orange-900/10"
             >
-              Sign In as {role}
+              {busy ? "Signing in…" : `Sign In as ${role}`}
               <ArrowRight size={18} />
             </button>
           </form>
