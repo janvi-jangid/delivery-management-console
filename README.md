@@ -51,6 +51,10 @@ npm run lint
 
 ## Deployment status
 
-The frontend can be hosted on Vercel and the API on a Node service such as Render, with Neon PostgreSQL. Set `VITE_API_URL`, `FRONTEND_URL`, `DATABASE_URL`, `JWT_SECRET`, and the production seed passwords in the respective service settings. Deployment has not been completed or verified. The configured Neon database could not be reached from this environment when the seed command was attempted, so the seed contents have only passed unit checks and must be run in an environment with database access.
+Deployment configuration is prepared in the root `render.yaml` and `frontend/vercel.json`. The Render blueprint uses `backend/`, runs `npm ci && npx prisma generate`, starts with `npm start`, and checks `/healthz`. Configure the secret `DATABASE_URL`, the eventual Vercel origin as `FRONTEND_URL`, and production seed passwords in Render. Vercel uses `frontend/` as its project root, `npm run build`, `dist`, and `VITE_API_URL` set to the Render service URL.
+
+The Render blueprint currently selects the free web plan to avoid creating a paid service without a budget approval. Free Render web services can spin down after 15 minutes without inbound traffic, so the in-process two-minute cancellation and one-second rider worker pause while the service is asleep. Choose a continuously running paid plan for production delivery timing. [Render documents this free-plan spin-down behavior](https://render.com/docs/free).
+
+Deployment has not been completed or verified because Render and Vercel CLIs and authenticated deployment credentials are not available in this environment. No public URLs are configured yet. Neon connectivity and seed creation were verified during this session; a previous transient connection failure also occurred, and the API’s local HTTP smoke test was blocked by the sandbox's localhost socket restriction.
 
 No public frontend or backend URL is configured yet. Socket.IO dependencies are present, but the current live experience uses authenticated HTTP polling.

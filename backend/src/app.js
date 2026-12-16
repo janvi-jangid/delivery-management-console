@@ -15,6 +15,9 @@ const app = express();
 app.use(cors({ origin: env.frontendUrl }));
 app.use(express.json());
 
+// Public liveness path for the hosting platform; application APIs stay protected.
+app.get("/healthz", (req, res) => res.status(200).json({ success: true, status: "ok", timestamp: new Date().toISOString() }));
+
 // Public authentication endpoint; every following API requires a valid user.
 app.use("/api/auth", authRoutes);
 // All APIs other than login require a valid active user.
