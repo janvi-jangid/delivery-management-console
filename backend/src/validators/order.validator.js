@@ -9,4 +9,13 @@ const createOrderSchema = z.object({
   amount: z.coerce.number().positive().max(99999999.99),
 });
 
-module.exports = { createOrderSchema };
+const listOrdersSchema = z.object({
+  status: z.enum(["PLACED", "ACCEPTED", "RIDER_ASSIGNED", "PICKED_UP", "DELIVERED", "CANCELLED"]).optional(),
+  search: z.string().trim().max(120).optional(),
+  storeId: z.string().min(1).optional(),
+  riderId: z.string().min(1).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+module.exports = { createOrderSchema, listOrdersSchema };

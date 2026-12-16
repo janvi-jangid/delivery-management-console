@@ -1,4 +1,5 @@
 const prisma = require("../config/database");
+const { randomUUID } = require("node:crypto");
 
 const ACTIVE = ["RIDER_ASSIGNED", "PICKED_UP"];
 const NEXT_STATUS = {
@@ -18,7 +19,11 @@ function haversineKm(aLat, aLng, bLat, bLng) {
 
 async function listOrders(user, query = {}) {
   const where = {};
+  const page = Math.max(Number(query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 200);
   if (query.status) where.status = query.status;
+  if (query.storeId) where.storeId = query.storeId;
+  if (query.riderId && user.role === "ADMIN") where.assignedRiderId = query.riderId;
   if (query.search) {
     where.OR = [
       { orderNumber: { contains: query.search, mode: "insensitive" } },
@@ -34,15 +39,31 @@ async function listOrders(user, query = {}) {
     where,
     include: { store: true, assignedRider: { include: { user: { select: { id: true, name: true } } } } },
     orderBy: { createdAt: "desc" },
-    take: Math.min(Number(query.limit) || 100, 200),
+    skip: (page - 1) * limit,
+    take: limit,
   });
+}
+
+async function getOrder(id, user) {
+  const where = { id };
+  if (user.role === "RIDER") {
+    const profile = await prisma.riderProfile.findUnique({ where: { userId: user.id } });
+    if (!profile) throw httpError("Order not found.", 404);
+    where.assignedRiderId = profile.id;
+  }
+  const order = await prisma.order.findFirst({
+    where,
+    include: { store: true, assignedRider: { include: { user: { select: { id: true, name: true } } } } },
+  });
+  if (!order) throw httpError("Order not found.", 404);
+  return order;
 }
 
 async function createOrder(data, createdById) {
   const store = await prisma.store.findFirst({ where: { id: data.storeId, isActive: true } });
   if (!store) throw httpError("Active store not found.", 404);
   return prisma.order.create({
-    data: { ...data, amount: data.amount.toFixed(2), createdById, orderNumber: `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}` },
+    data: { ...data, amount: data.amount.toFixed(2), createdById, orderNumber: `ORD-${Date.now()}-${randomUUID().slice(0, 8)}` },
     include: { store: true },
   });
 }
@@ -97,4 +118,4 @@ async function dashboard() {
 
 function httpError(message, statusCode) { return Object.assign(new Error(message), { statusCode }); }
 
-module.exports = { listOrders, createOrder, transitionOrder, dashboard, NEXT_STATUS, haversineKm };
+module.exports = { listOrders, getOrder, createOrder, transitionOrder, dashboard, NEXT_STATUS, haversineKm };
