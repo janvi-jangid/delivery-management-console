@@ -15,16 +15,16 @@ function stepToward(fromLat, fromLng, toLat, toLng) {
   };
 }
 
-async function cancelExpiredOrders(now = new Date()) {
+async function cancelExpiredOrders(now = new Date(), db = prisma) {
   const cutoff = new Date(now.getTime() - 2 * 60 * 1000);
-  await prisma.order.updateMany({
+  await db.order.updateMany({
     where: { status: "PLACED", createdAt: { lte: cutoff } },
     data: { status: "CANCELLED", cancelledAt: now, cancellationReason: "Not accepted within two minutes." },
   });
 }
 
-async function moveRiders(now = new Date()) {
-  const profiles = await prisma.riderProfile.findMany({
+async function moveRiders(now = new Date(), db = prisma) {
+  const profiles = await db.riderProfile.findMany({
     where: { assignedOrders: { some: { status: { in: ACTIVE } } } },
     include: { assignedOrders: { where: { status: { in: ACTIVE } }, include: { store: true }, orderBy: { assignedAt: "asc" }, take: 1 } },
   });
@@ -35,7 +35,7 @@ async function moveRiders(now = new Date()) {
       ? { latitude: order.store.latitude, longitude: order.store.longitude }
       : { latitude: order.customerLat, longitude: order.customerLng };
     const next = stepToward(rider.currentLat, rider.currentLng, destination.latitude, destination.longitude);
-    await prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       await tx.riderProfile.update({ where: { id: rider.id }, data: { currentLat: next.latitude, currentLng: next.longitude, lastLocationUpdate: now } });
       if (next.arrived && order.status === "RIDER_ASSIGNED") {
         await tx.order.update({ where: { id: order.id }, data: { status: "PICKED_UP", pickedUpAt: now } });
@@ -46,17 +46,30 @@ async function moveRiders(now = new Date()) {
   }
 }
 
-function startDeliveryWorker() {
+function startDeliveryWorker({ intervalMs = 1000, maxBackoffMs = 30000 } = {}) {
   let running = false;
+  let failures = 0;
+  let timer;
   const tick = async () => {
     if (running) return;
     running = true;
-    try { const now = new Date(); await cancelExpiredOrders(now); await moveRiders(now); }
-    catch (error) { console.error("Delivery worker tick failed:", error.message); }
-    finally { running = false; }
+    let delay = intervalMs;
+    try {
+      const now = new Date();
+      await cancelExpiredOrders(now);
+      await moveRiders(now);
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      delay = Math.min(maxBackoffMs, intervalMs * (2 ** Math.min(failures, 10)));
+      console.error(`Delivery worker unavailable; retrying in ${delay}ms:`, error.message);
+    } finally {
+      running = false;
+      timer = setTimeout(tick, delay);
+    }
   };
   void tick();
-  return setInterval(tick, 1000);
+  return { stop: () => clearTimeout(timer) };
 }
 
 module.exports = { startDeliveryWorker, cancelExpiredOrders, moveRiders, stepToward };
